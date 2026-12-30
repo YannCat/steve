@@ -71,9 +71,9 @@ public class SteveProperties {
         String chargeBoxIdValidationRegex;
         Protocols enabledProtocols;
         boolean octtQuirksEnabled;
-        boolean getConfigurationOnConnect = true;
-        BootConfigurationMode getConfigurationOnBoot = BootConfigurationMode.DISABLED;
-        ChangeConfigurationMode getConfigurationAfterChange = ChangeConfigurationMode.FULL;
+        private boolean getConfigurationOnConnect = true;
+        private BootConfigurationMode getConfigurationOnBoot = BootConfigurationMode.DISABLED;
+        private ChangeConfigurationMode getConfigurationAfterChange = ChangeConfigurationMode.FULL;
         Duration wsPingInterval = Duration.ofMinutes(15);
         Duration activitySaveInterval = Duration.ofMinutes(5);
         Security security = new Security();

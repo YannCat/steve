@@ -20,6 +20,7 @@ package de.rwth.idsg.steve.service;
 
 import de.rwth.idsg.steve.config.SteveProperties;
 import de.rwth.idsg.steve.config.SteveProperties.Ocpp.BootConfigurationMode;
+import de.rwth.idsg.steve.config.SteveProperties.Ocpp.ChangeConfigurationMode;
 import de.rwth.idsg.steve.ocpp.OcppProtocol;
 import de.rwth.idsg.steve.ocpp.OcppVersion;
 import de.rwth.idsg.steve.repository.dto.BootRegistration;
@@ -69,7 +70,7 @@ class AutomaticGetConfigurationTest {
         var settings = new Binder(source).bind("steve.ocpp", SteveProperties.Ocpp.class).get();
         assertFalse(settings.isGetConfigurationOnConnect());
         assertEquals(BootConfigurationMode.FIRST_OR_CHANGED, settings.getGetConfigurationOnBoot());
-        assertEquals(SteveProperties.Ocpp.ChangeConfigurationMode.CHANGED_KEY, settings.getGetConfigurationAfterChange());
+        assertEquals(ChangeConfigurationMode.CHANGED_KEY, settings.getGetConfigurationAfterChange());
     }
 
     @Test
@@ -134,7 +135,8 @@ class AutomaticGetConfigurationTest {
     void connectionReadCoversImmediateBoot() {
         ocpp.setGetConfigurationOnBoot(BootConfigurationMode.ALWAYS);
         updater.getAllOcppConfigs(new OcppStationWebSocketConnected("station", OcppVersion.V_15));
-        var current = UpdateChargeboxParams.builder().chargeBoxId("station").ocppProtocol(OcppProtocol.V_15_JSON).build();
+        var current = UpdateChargeboxParams.builder().chargeBoxId("station")
+            .ocppProtocol(OcppProtocol.V_15_JSON).build();
         updater.onBoot(new OcppStationBootProcessed(empty, current, RegistrationStatus.ACCEPTED));
         verify(client).getConfiguration(any());
     }
@@ -143,7 +145,8 @@ class AutomaticGetConfigurationTest {
     void octtAndOcpp12NeverRead() {
         ocpp.setGetConfigurationOnBoot(BootConfigurationMode.ALWAYS);
         updater.getAllOcppConfigs(new OcppStationWebSocketConnected("station", OcppVersion.V_12));
-        var current = UpdateChargeboxParams.builder().chargeBoxId("station").ocppProtocol(OcppProtocol.V_12_JSON).build();
+        var current = UpdateChargeboxParams.builder().chargeBoxId("station")
+            .ocppProtocol(OcppProtocol.V_12_JSON).build();
         updater.onBoot(new OcppStationBootProcessed(empty, current, RegistrationStatus.ACCEPTED));
         ocpp.setOcttQuirksEnabled(true);
         updater.getAllOcppConfigs(new OcppStationWebSocketConnected("station", OcppVersion.V_16));
