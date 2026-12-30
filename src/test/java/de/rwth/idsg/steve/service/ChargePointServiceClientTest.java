@@ -20,6 +20,7 @@ package de.rwth.idsg.steve.service;
 
 import de.rwth.idsg.steve.SteveException;
 import de.rwth.idsg.steve.config.SteveProperties;
+import de.rwth.idsg.steve.config.SteveProperties.Ocpp.ChangeConfigurationMode;
 import de.rwth.idsg.steve.ocpp.ChargePointServiceInvokerImpl;
 import de.rwth.idsg.steve.ocpp.CommunicationTask;
 import de.rwth.idsg.steve.ocpp.OcppProtocol;
@@ -120,10 +121,43 @@ public class ChargePointServiceClientTest {
     }
 
     @Test
+    void targetedReadUsesOnlyTheChangedKeyAfterAcceptance() {
+        var change = changeConfiguration(ChangeConfigurationMode.CHANGED_KEY);
+        change.success("a", ConfigurationStatus.REBOOT_REQUIRED);
+        change.success("b", ConfigurationStatus.ACCEPTED);
+        var task = ArgumentCaptor.forClass(GetConfigurationTask.class);
+        verify(invoker).getConfiguration(any(), task.capture());
+        assertEquals(List.of("b"), task.getValue().getParams().getChargeBoxIdList());
+        assertEquals(List.of("Vendor.Key"), task.getValue().getParams().getAllKeys());
+    }
+
+    @Test
+    void disabledReadSkipsAcceptedChange() {
+        var change = changeConfiguration(ChangeConfigurationMode.DISABLED);
+        change.success("a", ConfigurationStatus.ACCEPTED);
+        verify(invoker, never()).getConfiguration(any(), any());
+    }
+
+    private ChangeConfigurationTask changeConfiguration(ChangeConfigurationMode mode) {
+        var ocpp = new SteveProperties.Ocpp();
+        ocpp.setGetConfigurationAfterChange(mode);
+        when(steveProperties.getOcpp()).thenReturn(ocpp);
+        ReflectionTestUtils.setField(client, "taskExecutor", directExecutor);
+        var params = new ChangeConfigurationParams();
+        params.setChargeBoxIdList(List.of("a", "b"));
+        stationsAre(new ChargePointSelect(OcppProtocol.V_16_JSON, "a"),
+                    new ChargePointSelect(OcppProtocol.V_15_JSON, "b"));
+        params.setKeyType(ChangeConfigurationParams.ConfigurationKeyType.CUSTOM);
+        params.setCustomConfKey("Vendor.Key");
+        client.changeConfiguration(params);
+        var task = ArgumentCaptor.forClass(ChangeConfigurationTask.class);
+        verify(invoker, times(2)).changeConfiguration(any(), task.capture());
+        return task.getValue();
+    }
+
+    @Test
     public void changeConfiguration_followUpQueriesOnlyTheRespondingStation() {
-        var ocppProperties = mock(SteveProperties.Ocpp.class);
-        when(steveProperties.getOcpp()).thenReturn(ocppProperties);
-        when(ocppProperties.isOcttQuirksEnabled()).thenReturn(false);
+        when(steveProperties.getOcpp()).thenReturn(new SteveProperties.Ocpp());
 
         // process the scheduled communication on the calling thread
         ReflectionTestUtils.setField(client, "taskExecutor", directExecutor);
@@ -146,6 +180,7 @@ public class ChargePointServiceClientTest {
         // not every selected station once per accepted response
         var followUpCaptor = ArgumentCaptor.forClass(GetConfigurationTask.class);
         verify(invoker, times(1)).getConfiguration(any(), followUpCaptor.capture());
+        assertEquals(List.of(), followUpCaptor.getValue().getParams().getAllKeys());
         assertEquals(List.of("station-a"), followUpCaptor.getValue().getParams().getChargeBoxIdList());
     }
 

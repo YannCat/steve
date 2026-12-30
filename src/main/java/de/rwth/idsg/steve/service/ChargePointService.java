@@ -30,6 +30,7 @@ import de.rwth.idsg.steve.ocpp.ws.data.SessionContext;
 import de.rwth.idsg.steve.repository.ChargePointRepository;
 import de.rwth.idsg.steve.repository.GenericRepository;
 import de.rwth.idsg.steve.repository.dto.ChargePoint;
+import de.rwth.idsg.steve.repository.dto.BootRegistration;
 import de.rwth.idsg.steve.repository.dto.ChargePointRegistration;
 import de.rwth.idsg.steve.repository.dto.ChargePointSelect;
 import de.rwth.idsg.steve.repository.dto.ConnectorStatus;
@@ -251,6 +252,10 @@ public class ChargePointService {
             log.error("Exception while checking password for ChargeBoxId '{}'", chargeBoxId, e);
             return false;
         }
+    }
+
+    public Optional<BootRegistration> getBootRegistration(String chargeBoxId) {
+        return chargePointRepository.getBootRegistration(chargeBoxId);
     }
 
     public Optional<ChargePointRegistration> getRegistrationDirect(String chargeBoxId) {

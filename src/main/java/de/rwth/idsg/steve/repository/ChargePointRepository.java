@@ -21,6 +21,7 @@ package de.rwth.idsg.steve.repository;
 import de.rwth.idsg.steve.ocpp.OcppProtocol;
 import de.rwth.idsg.steve.ocpp.OcppSecurityProfile;
 import de.rwth.idsg.steve.repository.dto.ChargePoint;
+import de.rwth.idsg.steve.repository.dto.BootRegistration;
 import de.rwth.idsg.steve.repository.dto.ChargePointRegistration;
 import de.rwth.idsg.steve.repository.dto.ChargePointSelect;
 import de.rwth.idsg.steve.repository.dto.ConnectorStatus;
@@ -39,6 +40,8 @@ import java.util.Optional;
  * @since 19.08.2014
  */
 public interface ChargePointRepository {
+    Optional<BootRegistration> getBootRegistration(String chargeBoxId);
+
     Optional<ChargePointRegistration> getRegistration(String chargeBoxId);
     void updateBasicAuthPassword(String chargeBoxId, String encodedPwd);
     void updateSecurityProfile(String chargeBoxId, OcppSecurityProfile ocppSecurityProfile);

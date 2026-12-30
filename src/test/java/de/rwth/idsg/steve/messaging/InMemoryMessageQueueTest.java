@@ -27,11 +27,17 @@ import de.rwth.idsg.steve.ocpp.ws.SessionContextStoreHolder;
 import de.rwth.idsg.steve.ocpp.ws.data.CommunicationContext;
 import de.rwth.idsg.steve.ocpp.ws.data.ErrorCode;
 import de.rwth.idsg.steve.ocpp.ws.data.FutureResponseContext;
+import de.rwth.idsg.steve.ocpp.ws.data.OcppJsonCall;
 import de.rwth.idsg.steve.ocpp.ws.data.OcppJsonError;
+import de.rwth.idsg.steve.ocpp.ws.data.OcppJsonResult;
+import de.rwth.idsg.steve.ocpp.ws.pipeline.AfterResponse;
 import de.rwth.idsg.steve.ocpp.ws.pipeline.Deserializer;
 import de.rwth.idsg.steve.ocpp.ws.pipeline.IncomingPipeline;
+import de.rwth.idsg.steve.ocpp.ws.pipeline.OcppCallHandler;
 import de.rwth.idsg.steve.ocpp.ws.pipeline.OutgoingPipeline;
 import de.rwth.idsg.steve.repository.TaskStore;
+import ocpp.cs._2015._10.BootNotificationResponse;
+import ocpp.cs._2015._10.RegistrationStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.integration.channel.ExecutorChannel;
@@ -59,6 +65,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 public class InMemoryMessageQueueTest {
@@ -221,6 +228,42 @@ public class InMemoryMessageQueueTest {
         var inOrder = inOrder(futureResponseContextStore, session);
         inOrder.verify(futureResponseContextStore).add(eq("session"), eq("message"), any());
         inOrder.verify(session).sendMessage(any());
+    }
+
+    @Test
+    void bootFollowUpRunsOnlyAfterSuccessfulWebSocketSend() throws Exception {
+        var request = inMessage();
+        var call = new OcppJsonCall();
+        call.setAction("BootNotification");
+        var data = new CommunicationContext.InCall(request.getPayload(), call);
+        var parser = mock(Deserializer.class);
+        when(parser.accept(request.getPayload())).thenReturn(data);
+        var followUp = mock(Runnable.class);
+        var handler = mock(OcppCallHandler.class);
+        var version = OcppProtocol.V_16_JSON.getVersion();
+        when(handler.getVersion()).thenReturn(version);
+        when(handler.accept(data)).thenAnswer(invocation -> {
+            AfterResponse.register(followUp);
+            var result = new OcppJsonResult();
+            result.setMessageId("boot");
+            result.setPayload(new BootNotificationResponse().withStatus(RegistrationStatus.ACCEPTED));
+            return result;
+        });
+        var holder = mock(SessionContextStoreHolder.class);
+        var sessions = mock(SessionContextStore.class);
+        var session = mock(WebSocketSession.class);
+        when(holder.getOrCreate(version)).thenReturn(sessions);
+        when(sessions.getSession("station", "session")).thenReturn(session);
+        when(session.isOpen()).thenReturn(false, true);
+        var outgoing = new OutgoingPipeline(mock(TaskStore.class), holder, mock(FutureResponseContextStore.class));
+        var incoming = new IncomingPipeline(outgoing::processOut, parser, List.of(handler));
+
+        incoming.processIn(request);
+        verifyNoInteractions(followUp);
+        incoming.processIn(request);
+        var order = inOrder(session, followUp);
+        order.verify(session).sendMessage(any());
+        order.verify(followUp).run();
     }
 
     private static Message<CommunicationContext.In> inMessage() {

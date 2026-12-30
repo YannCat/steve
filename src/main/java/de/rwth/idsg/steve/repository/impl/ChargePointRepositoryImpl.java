@@ -24,6 +24,7 @@ import de.rwth.idsg.steve.ocpp.OcppSecurityProfile;
 import de.rwth.idsg.steve.repository.AddressRepository;
 import de.rwth.idsg.steve.repository.ChargePointRepository;
 import de.rwth.idsg.steve.repository.dto.ChargePoint;
+import de.rwth.idsg.steve.repository.dto.BootRegistration;
 import de.rwth.idsg.steve.repository.dto.ChargePointRegistration;
 import de.rwth.idsg.steve.repository.dto.ChargePointSelect;
 import de.rwth.idsg.steve.repository.dto.ConnectorStatus;
@@ -48,6 +49,7 @@ import org.jooq.Field;
 import org.jooq.JSON;
 import org.jooq.Record1;
 import org.jooq.Record5;
+import org.jooq.Records;
 import org.jooq.Result;
 import org.jooq.SelectConditionStep;
 import org.jooq.SelectQuery;
@@ -82,6 +84,17 @@ public class ChargePointRepositoryImpl implements ChargePointRepository {
 
     private final DSLContext ctx;
     private final AddressRepository addressRepository;
+
+    @Override
+    public Optional<BootRegistration> getBootRegistration(String chargeBoxId) {
+        return ctx.select(CHARGE_BOX.REGISTRATION_STATUS,
+                          CHARGE_BOX.CHARGE_POINT_VENDOR, CHARGE_BOX.CHARGE_POINT_MODEL,
+                          CHARGE_BOX.CHARGE_POINT_SERIAL_NUMBER, CHARGE_BOX.CHARGE_BOX_SERIAL_NUMBER,
+                          CHARGE_BOX.FW_VERSION)
+                  .from(CHARGE_BOX)
+                  .where(CHARGE_BOX.CHARGE_BOX_ID.eq(chargeBoxId))
+                  .fetchOptional(Records.mapping(BootRegistration::new));
+    }
 
     @Override
     public Optional<ChargePointRegistration> getRegistration(String chargeBoxId) {

@@ -56,6 +56,24 @@ steve:
     # These workarounds alter otherwise OCPP-compliant behavior to accommodate OCTT-specific expectations.
     octt-quirks-enabled: false
 
+    # Automatic GetConfiguration requests for OCPP 1.5 and 1.6. OCTT quirks disable all three triggers.
+    # Read all keys when the first WebSocket session opens, even without a BootNotification.
+    # This read also covers the first accepted boot within 10 seconds of connecting.
+    get-configuration-on-connect: true
+
+    # On an accepted BootNotification, read all keys according to the selected mode.
+    # DISABLED: never. ALWAYS: every accepted boot. FIRST: only if both stored vendor and model are null.
+    # FIRST_OR_CHANGED: also when vendor, model, either serial number or firmware version changes
+    # between two nonblank values. Missing configuration data never triggers a retry.
+    # Pending and Rejected boots also store vendor and model. A later approval alone does not
+    # trigger FIRST or FIRST_OR_CHANGED. Use a manual full read after approval if needed.
+    get-configuration-on-boot: DISABLED
+
+    # After ChangeConfiguration is accepted, query only the responding station.
+    # FULL replaces the stored snapshot. CHANGED_KEY reads just the submitted key without updating
+    # the snapshot. DISABLED skips the read. RebootRequired never schedules a follow-up.
+    get-configuration-after-change: FULL
+
     # Which transport (SOAP and JSON-over-WebSocket) of which OCPP version (1.2, 1.5 and 1.6) should we enable?
     # This configuration affects the endpoints we expose for station communication, but also the corresponding web page
     # for OCPP operations (e.g. if soap and json both are disabled for v12, OCPP 1.2 Operations page will be disabled).

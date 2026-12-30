@@ -20,6 +20,7 @@ package de.rwth.idsg.steve.service;
 
 import de.rwth.idsg.steve.SteveException;
 import de.rwth.idsg.steve.config.SteveProperties;
+import de.rwth.idsg.steve.config.SteveProperties.Ocpp.ChangeConfigurationMode;
 import de.rwth.idsg.steve.ocpp.ChargePointServiceInvokerImpl;
 import de.rwth.idsg.steve.ocpp.CommunicationTask;
 import de.rwth.idsg.steve.ocpp.OcppCallback;
@@ -183,12 +184,9 @@ public class ChargePointServiceClient {
             task.addCallback(callback);
         }
 
-        // after successfully changing config at station, get all configs from station
-        // for us to have the final snapshots of them (i.e. to update database).
-        //
-        // however, do this only when NOT working with OCTT, because this message throws OCTT off.
-        if (!steveProperties.getOcpp().isOcttQuirksEnabled()) {
-
+        var ocpp = steveProperties.getOcpp();
+        var mode = ocpp.getGetConfigurationAfterChange();
+        if (!ocpp.isOcttQuirksEnabled() && mode != ChangeConfigurationMode.DISABLED) {
             task.addCallback(new OcppCallback<>() {
                 @Override
                 public void success(CommunicationTask<?, ConfigurationStatus> task, String chargeBoxId, ConfigurationStatus response) {
@@ -198,9 +196,12 @@ public class ChargePointServiceClient {
                     }
                     // GetConfiguration was not there in Ocpp 1.2
                     if (stations.get(chargeBoxId).getOcppProtocol().getVersion() != OcppVersion.V_12) {
-                        var params = new GetConfigurationParams();
-                        params.setChargeBoxIdList(List.of(chargeBoxId));
-                        getConfiguration(params);
+                        var followUp = new GetConfigurationParams();
+                        followUp.setChargeBoxIdList(List.of(chargeBoxId));
+                        if (mode == ChangeConfigurationMode.CHANGED_KEY) {
+                            followUp.setConfKeyList(List.of(params.getKey()));
+                        }
+                        getConfiguration(followUp);
                     }
                 }
 

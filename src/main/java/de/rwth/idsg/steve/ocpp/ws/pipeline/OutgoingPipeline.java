@@ -64,7 +64,12 @@ public class OutgoingPipeline implements Messaging.Out.Consumer, Messaging.OutCa
         var sessionStore = sessionContextStoreHolder.getOrCreate(version);
         var session = sessionStore.getSession(chargeBoxId, webSocketSessionId);
 
-        sendOut(outMsg, session);
+        if (sendOut(outMsg, session)) {
+            var afterSend = message.getHeaders().get(AfterResponse.HEADER, Runnable.class);
+            if (afterSend != null) {
+                afterSend.run();
+            }
+        }
     }
 
     /**
@@ -119,7 +124,7 @@ public class OutgoingPipeline implements Messaging.Out.Consumer, Messaging.OutCa
     // Actual sending over WebSocket
     // -------------------------------------------------------------------------
 
-    private static void sendOut(CommunicationContext.Out outMsg,  @Nullable WebSocketSession session) {
+    private static boolean sendOut(CommunicationContext.Out outMsg, @Nullable WebSocketSession session) {
         String outgoingString = outMsg.ocppPayload();
         String chargeBoxId = outMsg.chargeBoxId();
         String webSocketSessionId = outMsg.webSocketSessionId();
@@ -127,16 +132,18 @@ public class OutgoingPipeline implements Messaging.Out.Consumer, Messaging.OutCa
         // https://github.com/steve-community/steve/issues/1914
         if (session == null || !session.isOpen()) {
             WebSocketLogger.willNotSend(chargeBoxId, webSocketSessionId, outgoingString);
-            return;
+            return false;
         }
 
         WebSocketLogger.sending(chargeBoxId, session, outgoingString);
         TextMessage out = new TextMessage(outgoingString);
         try {
             session.sendMessage(out);
+            return true;
         } catch (IOException e) {
             // Just log. We cannot do anything else when we could not reply with a response.
             log.error("Could not send the outgoing response message", e);
+            return false;
         }
     }
 

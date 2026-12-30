@@ -19,17 +19,18 @@
 package de.rwth.idsg.steve.service;
 
 import com.google.common.base.Strings;
+import com.google.common.util.concurrent.Striped;
 import de.rwth.idsg.steve.ocpp.OcppProtocol;
 import de.rwth.idsg.steve.repository.EventRepository;
 import de.rwth.idsg.steve.repository.OcppServerRepository;
 import de.rwth.idsg.steve.repository.ReservationRepository;
 import de.rwth.idsg.steve.repository.SettingsRepository;
-import de.rwth.idsg.steve.repository.dto.ChargePointRegistration;
 import de.rwth.idsg.steve.repository.dto.InsertConnectorStatusParams;
 import de.rwth.idsg.steve.repository.dto.InsertTransactionParams;
 import de.rwth.idsg.steve.repository.dto.UpdateChargeboxParams;
 import de.rwth.idsg.steve.repository.dto.UpdateTransactionParams;
 import de.rwth.idsg.steve.service.dto.AuthTagContext;
+import de.rwth.idsg.steve.service.notification.OcppStationBootProcessed;
 import de.rwth.idsg.steve.service.notification.OcppStationBooted;
 import de.rwth.idsg.steve.service.notification.OcppStationStatusUpdate;
 import de.rwth.idsg.steve.service.notification.OcppTransactionEnded;
@@ -77,7 +78,7 @@ import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.util.Optional;
+import java.util.concurrent.locks.Lock;
 
 import static ocpp.cs._2015._10.ChargePointStatus.FAULTED;
 import static ocpp.cs._2015._10.ChargePointStatus.UNAVAILABLE;
@@ -102,12 +103,25 @@ public class CentralSystemService16_Service {
     private final CentralSystemService16_ServiceValidator serviceValidator;
     private final ReservationRepository reservationRepository;
 
+    private final Striped<Lock> bootLocks = Striped.lock(256);
+
     public BootNotificationResponse bootNotification(BootNotificationRequest parameters, String chargeBoxIdentity,
                                                      OcppProtocol ocppProtocol) {
 
-        // only read from DB: MessageHeaderInterceptor (SOAP) or WebSocket handshake (JSON) already handled unknown stations
-        var status = chargePointService.getRegistrationDirect(chargeBoxIdentity).map(ChargePointRegistration::registrationStatus);
+        // Two sessions for the same station must not both observe the same first boot.
+        var lock = bootLocks.get(chargeBoxIdentity);
+        lock.lock();
+        try {
+            return processBoot(parameters, chargeBoxIdentity, ocppProtocol);
+        } finally {
+            lock.unlock();
+        }
+    }
 
+    private BootNotificationResponse processBoot(BootNotificationRequest parameters, String chargeBoxIdentity,
+                                                 OcppProtocol ocppProtocol) {
+        var previous = chargePointService.getBootRegistration(chargeBoxIdentity);
+        var status = previous.map(it -> RegistrationStatus.fromValue(it.registrationStatus()));
         applicationEventPublisher.publishEvent(new OcppStationBooted(chargeBoxIdentity, status));
         DateTime now = DateTime.now();
 
@@ -133,6 +147,8 @@ public class CentralSystemService16_Service {
                                          .build();
 
             ocppServerRepository.updateChargebox(params);
+            applicationEventPublisher.publishEvent(new OcppStationBootProcessed(
+                previous.orElseThrow(), params, status.orElseThrow()));
         }
 
         return new BootNotificationResponse()

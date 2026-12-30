@@ -25,6 +25,7 @@ import de.rwth.idsg.steve.messaging.Messaging;
 import de.rwth.idsg.steve.ocpp.OcppVersion;
 import de.rwth.idsg.steve.ocpp.ws.data.CommunicationContext;
 import de.rwth.idsg.steve.ocpp.ws.data.OcppJsonResponse;
+import de.rwth.idsg.steve.ocpp.ws.data.OcppJsonResult;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.integration.annotation.ServiceActivator;
@@ -75,7 +76,7 @@ public class IncomingPipeline implements Messaging.In.Consumer {
 
         } catch (CommunicationContext.JsonCallParseException e) {
             var parseError = e.getParseError();
-            sendOut(message, parseError);
+            sendOut(message, parseError, null);
             return;
 
         } catch (CommunicationContext.JsonResponseInvalidException e) {
@@ -104,15 +105,21 @@ public class IncomingPipeline implements Messaging.In.Consumer {
             throw new SteveException("Unknown protocol version: " + version);
         }
 
-        var response = handler.accept(data);
-        sendOut(message, response);
+        if ("BootNotification".equals(data.call().getAction())) {
+            var followUp = new AfterResponse();
+            var response = ScopedValue.where(AfterResponse.CURRENT, followUp).call(() -> handler.accept(data));
+            sendOut(message, response, response instanceof OcppJsonResult ? followUp.action() : null);
+        } else {
+            sendOut(message, handler.accept(data), null);
+        }
     }
 
-    private void sendOut(Message<CommunicationContext.In> inMsg, OcppJsonResponse responseMsg) {
+    private void sendOut(Message<CommunicationContext.In> inMsg, OcppJsonResponse responseMsg, Runnable afterSend) {
         var ocppPayload = serializer.accept(responseMsg);
 
         var out = CommunicationContext.outFrom(inMsg.getPayload(), ocppPayload);
-        var outMsg = MessageBuilder.withPayload(out).copyHeaders(inMsg.getHeaders()).build();
+        var outMsg = MessageBuilder.withPayload(out).copyHeaders(inMsg.getHeaders())
+            .setHeader(AfterResponse.HEADER, afterSend).build();
         outProducer.send(outMsg);
     }
 
